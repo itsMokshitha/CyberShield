@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private security profile storing synced quiz progress, inbox simulation best score, and personal cyber readiness checklist state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated user UID matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in the signed-in workspace.",
+          "maxLength": 100
+        },
+        "quizBestScore": {
+          "type": "integer",
+          "description": "Highest Awareness Training quiz score (0 to 10)."
+        },
+        "inboxBestScore": {
+          "type": "integer",
+          "description": "Highest Phishing Inbox Simulator percentage score (0 to 100)."
+        },
+        "completedChecklistIds": {
+          "type": "array",
+          "description": "Bounded list of completed Cyber Readiness checklist item IDs (max 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "quizBestScore",
+        "inboxBestScore",
+        "completedChecklistIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScanLog": {
+      "title": "ScanLog",
+      "description": "Immutable per-user scan activity record (never stores passwords or file contents).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who initiated the scan.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "module": {
+          "type": "string",
+          "enum": [
+            "URL Scanner",
+            "Phishing Detector",
+            "IP Checker",
+            "Website Checker",
+            "Email Forensics",
+            "QR Scanner",
+            "File Inspector"
+          ],
+          "maxLength": 40
+        },
+        "target": {
+          "type": "string",
+          "description": "Short anonymized label or hostname inspected.",
+          "maxLength": 180
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["safe", "low", "suspicious", "high"],
+          "maxLength": 16
+        },
+        "score": {
+          "type": "integer",
+          "description": "Calculated score from 0 to 100."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the scan was logged."
+        }
+      },
+      "required": ["ownerId", "module", "target", "riskLevel", "score", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only security progress document for each signed-in user."
+    },
+    "/users/{userId}/scanLogs/{scanId}": {
+      "schema": {
+        "$ref": "#/entities/ScanLog"
+      },
+      "description": "Owner-only immutable scan history entries under the user's profile."
+    }
+  }
+}

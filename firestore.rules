@@ -1,0 +1,196 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChecklistArray(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && arr.hasOnly([
+          'chk-mfa-email',
+          'chk-mfa-bank',
+          'chk-password-manager',
+          'chk-unique-passwords',
+          'chk-passkeys',
+          'chk-os-updates',
+          'chk-browser-updates',
+          'chk-encrypted-backup',
+          'chk-disk-encryption',
+          'chk-dns-https',
+          'chk-public-wifi',
+          'chk-phishing-verify'
+        ]);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'quizBestScore',
+          'inboxBestScore',
+          'completedChecklistIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'quizBestScore',
+          'inboxBestScore',
+          'completedChecklistIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.quizBestScore is int
+        && data.quizBestScore >= 0
+        && data.quizBestScore <= 10
+        && data.inboxBestScore is int
+        && data.inboxBestScore >= 0
+        && data.inboxBestScore <= 100
+        && isValidChecklistArray(data.completedChecklistIds)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScanLog(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'module',
+          'target',
+          'riskLevel',
+          'score',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'module',
+          'target',
+          'riskLevel',
+          'score',
+          'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.module is string
+        && data.module.size() >= 1
+        && data.module.size() <= 40
+        && data.module in [
+          'URL Scanner',
+          'Phishing Detector',
+          'IP Checker',
+          'Website Checker',
+          'Email Forensics',
+          'QR Scanner',
+          'File Inspector'
+        ]
+        && data.target is string
+        && data.target.size() >= 1
+        && data.target.size() <= 180
+        && data.riskLevel is string
+        && data.riskLevel.size() >= 1
+        && data.riskLevel.size() <= 16
+        && data.riskLevel in ['safe', 'low', 'suspicious', 'high']
+        && data.score is int
+        && data.score >= 0
+        && data.score <= 100
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update quiz best score
+          incoming().diff(existing()).affectedKeys().hasOnly(['quizBestScore', 'updatedAt'])
+          ||
+          // Action: Update inbox simulation best score
+          incoming().diff(existing()).affectedKeys().hasOnly(['inboxBestScore', 'updatedAt'])
+          ||
+          // Action: Update personal cyber readiness checklist
+          incoming().diff(existing()).affectedKeys().hasOnly(['completedChecklistIds', 'updatedAt'])
+          ||
+          // Action: Sync profile display name and combined progress
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'quizBestScore',
+            'inboxBestScore',
+            'completedChecklistIds',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /scanLogs/{scanId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(scanId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(scanId)
+          && isValidScanLog(incoming())
+          && incoming().ownerId == userId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(scanId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

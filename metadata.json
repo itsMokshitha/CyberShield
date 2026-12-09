@@ -1,0 +1,6 @@
+{
+  "name": "CyberShield AI",
+  "description": "Intelligent Phishing Detection and Cyber Threat Awareness Platform featuring URL scanning, local password analysis, phishing message detection, threat intelligence, IP lookups, website security checks, and interactive cyber awareness training.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
