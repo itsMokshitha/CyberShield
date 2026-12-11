@@ -889,6 +889,20 @@ async function startServer() {
     }
   });
 
+  const reportsDir = path.resolve(__dirname, 'public', 'reports');
+  app.get('/downloads/report.pdf', (_req, res) => {
+    res.download(
+      path.join(reportsDir, 'CyberShield_AI_Project_Report_50_Pages.pdf'),
+      'CyberShield_AI_Project_Report_50_Pages.pdf'
+    );
+  });
+  app.get('/downloads/report.docx', (_req, res) => {
+    res.download(
+      path.join(reportsDir, 'CyberShield_AI_Project_Report_50_Pages.docx'),
+      'CyberShield_AI_Project_Report_50_Pages.docx'
+    );
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
